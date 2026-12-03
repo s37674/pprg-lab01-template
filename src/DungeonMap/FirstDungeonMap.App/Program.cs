@@ -182,8 +182,150 @@ public static class Program
 
     private static void Task7()
     {
-        char[,] map = DungeonMap.CreateSample();
-        MapRenderer.Print(map, PlayerX, PlayerY);
+        char[,] map = DungeonMap.CreateCartographerMap();
+        const int playerX = 2;
+        const int playerY = 7;
+
+        Console.WriteLine("=== KARTOGRAF LOCHU ===");
+        MapRenderer.Print(map, playerX, playerY);
         MapRenderer.PrintLegend();
+
+        PrintMapReport(map, playerX, playerY);
+        RunCartographerTests(map, playerX, playerY);
+        PromptFieldInspection(map);
+    }
+
+    private static void PrintMapReport(char[,] map, int playerX, int playerY)
+    {
+        int width = map.GetLength(1);
+        int height = map.GetLength(0);
+        int walls = DungeonMap.CountSymbol(map, '#');
+        int floor = DungeonMap.CountSymbol(map, '.');
+        int exits = DungeonMap.CountSymbol(map, '>');
+        int treasures = DungeonMap.CountSymbol(map, '$');
+        int totalCounted = walls + floor + exits + treasures;
+        bool hasExit = DungeonMap.TryFindSymbol(map, '>', out int exitX, out int exitY);
+        bool startWalkable = DungeonMap.IsWalkable(map, playerX, playerY);
+        List<string> validationErrors = DungeonMap.ValidateMap(map, playerX, playerY);
+
+        Console.WriteLine();
+        Console.WriteLine("=== RAPORT MAPY ===");
+        Console.WriteLine($"Rozmiar: {width} × {height} ({map.Length} pól)");
+        Console.WriteLine($"Ściany (#): {walls} | Podłoga (.): {floor} | Wyjścia (>): {exits} | Skarby ($): {treasures}");
+        Console.WriteLine($"Suma policzonych symboli: {totalCounted} (zgodna z map.Length = {map.Length})");
+        Console.WriteLine($"Gracz: x={playerX}, y={playerY} (start dostępny: {startWalkable}, znak w map[{playerY}, {playerX}]: '{map[playerY, playerX]}')");
+        Console.WriteLine(hasExit ? $"Wyjście: x={exitX}, y={exitY}" : "Wyjście: brak");
+
+        if (validationErrors.Count == 0)
+        {
+            Console.WriteLine("Mapa jest poprawna.");
+        }
+        else
+        {
+            Console.WriteLine("Błędy walidacji mapy:");
+            foreach (string error in validationErrors)
+            {
+                Console.WriteLine($"- {error}");
+            }
+        }
+    }
+
+    private static void RunCartographerTests(char[,] validMap, int playerX, int playerY)
+    {
+        Console.WriteLine();
+        Console.WriteLine("=== SCENARIUSZE TESTOWE ===");
+
+        int width = validMap.GetLength(1);
+        int height = validMap.GetLength(0);
+
+        int[,] testCoordinates =
+        {
+            { 0, 0 },
+            { playerX, playerY },
+            { 18, 1 },
+            { -1, 2 },
+            { width, 3 },
+            { 3, height }
+        };
+
+        for (int i = 0; i < testCoordinates.GetLength(0); i++)
+        {
+            int x = testCoordinates[i, 0];
+            int y = testCoordinates[i, 1];
+            bool inside = DungeonMap.IsInside(validMap, x, y);
+            bool walkable = DungeonMap.IsWalkable(validMap, x, y);
+            string tileInfo = inside ? $"'{validMap[y, x]}'" : "poza mapą";
+            Console.WriteLine($"Pole ({x}, {y}): wewnątrz={inside}, dostępne={walkable}, znak={tileInfo}");
+        }
+
+        Console.WriteLine($"Pole pod graczem nie zawiera '@': {validMap[playerY, playerX] != '@'} (znak: '{validMap[playerY, playerX]}')");
+
+        char[,] noExitMap = CloneMap(validMap);
+        noExitMap[1, 18] = '.';
+        PrintValidationCase("Brak wyjścia", noExitMap, playerX, playerY);
+
+        char[,] twoExitsMap = CloneMap(validMap);
+        twoExitsMap[1, 17] = '>';
+        PrintValidationCase("Dwa wyjścia", twoExitsMap, playerX, playerY);
+
+        char[,] noTreasuresMap = CloneMap(validMap);
+        noTreasuresMap[2, 4] = '.';
+        noTreasuresMap[6, 15] = '.';
+        PrintValidationCase("Brak skarbów", noTreasuresMap, playerX, playerY);
+
+        PrintValidationCase("Gracz poza mapą (-1, 0)", validMap, -1, 0);
+        PrintValidationCase("Gracz na ścianie (0, 0)", validMap, 0, 0);
+    }
+
+    private static void PrintValidationCase(string label, char[,] map, int playerX, int playerY)
+    {
+        List<string> errors = DungeonMap.ValidateMap(map, playerX, playerY);
+        string summary = errors.Count == 0 ? "poprawna" : string.Join(" ", errors);
+        Console.WriteLine($"Walidacja [{label}]: {summary}");
+    }
+
+    private static char[,] CloneMap(char[,] source)
+    {
+        char[,] copy = new char[source.GetLength(0), source.GetLength(1)];
+
+        for (int y = 0; y < source.GetLength(0); y++)
+        {
+            for (int x = 0; x < source.GetLength(1); x++)
+            {
+                copy[y, x] = source[y, x];
+            }
+        }
+
+        return copy;
+    }
+
+    private static void PromptFieldInspection(char[,] map)
+    {
+        Console.WriteLine();
+        Console.WriteLine("=== SPRAWDŹ DOWOLNE POLE ===");
+        Console.Write("Podaj współrzędną x: ");
+        if (!int.TryParse(Console.ReadLine(), out int queryX))
+        {
+            Console.WriteLine("Niepoprawna współrzędna x — wpisz liczbę całkowitą.");
+            return;
+        }
+
+        Console.Write("Podaj współrzędną y: ");
+        if (!int.TryParse(Console.ReadLine(), out int queryY))
+        {
+            Console.WriteLine("Niepoprawna współrzędna y — wpisz liczbę całkowitą.");
+            return;
+        }
+
+        if (DungeonMap.IsInside(map, queryX, queryY))
+        {
+            char symbol = map[queryY, queryX];
+            bool walkable = DungeonMap.IsWalkable(map, queryX, queryY);
+            Console.WriteLine($"Pole ({queryX}, {queryY}) zawiera znak '{symbol}' (dostępne do wejścia: {walkable}).");
+        }
+        else
+        {
+            Console.WriteLine($"Współrzędne ({queryX}, {queryY}) znajdują się poza mapą (dozwolony zakres: x=0..{map.GetLength(1) - 1}, y=0..{map.GetLength(0) - 1}).");
+        }
     }
 }
